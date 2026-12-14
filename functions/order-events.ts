@@ -1,5 +1,5 @@
 import { APP_ID, adminUrlOf, loadSettings, swellEnv } from './lib/moneybird';
-import { ORDER_EXPAND, invoicesUnpaid, logResult, retryIfTemporary, syncOrder } from './lib/invoices';
+import { ORDER_EXPAND, awaitsShipment, invoicesUnpaid, logResult, retryIfTemporary, syncOrder } from './lib/invoices';
 
 export const config: SwellConfig = {
   description: 'Send paid orders to Moneybird as invoices and register their payment',
@@ -24,6 +24,10 @@ export default async function (req: SwellRequest) {
   const order = await swell.get(`/orders/${data.id}`, { expand: ORDER_EXPAND });
   // a placed order that's already paid is sent by order.paid
   if (placed && (order?.paid || !invoicesUnpaid(settings, order))) {
+    return;
+  }
+  // terms counted from the first shipment: sent when it ships, with its due date (shipment-events)
+  if (placed && awaitsShipment(order)) {
     return;
   }
   const env = swellEnv(req);

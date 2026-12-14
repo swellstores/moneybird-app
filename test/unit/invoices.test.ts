@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
+  awaitsShipment,
   contactFields,
   detailsAttributes,
   documentReference,
@@ -388,6 +389,15 @@ describe("payment terms", () => {
     const fetchMock = mockMoneybird();
     await syncOrder(makeSwell() as any, terms(), termsOrder({ $app: { wholesale_desk: { date_due: "2026-10-01T00:00:00.000Z" } } }));
     expect(bodyOf(fetchMock, "POST /sales_invoices").sales_invoice.first_due_interval).toBe(0);
+  });
+
+  it("waits for the shipment while terms count from it and Wholesale Desk hasn't set a valid due date", () => {
+    const fromShipment = { terms: true, net_days: 30, due_from: "shipment" };
+    expect(awaitsShipment(termsOrder({ $app: { wholesale_desk: fromShipment } }))).toBe(true);
+    expect(awaitsShipment(termsOrder({ $app: { wholesale_desk: { ...fromShipment, date_due: "not a date" } } }))).toBe(true);
+    expect(awaitsShipment(termsOrder({ $app: { wholesale_desk: { ...fromShipment, date_due: wholesale.date_due } } }))).toBe(false);
+    expect(awaitsShipment(termsOrder({ $app: { wholesale_desk: { terms: true, net_days: 30 } } }))).toBe(false);
+    expect(awaitsShipment(termsOrder())).toBe(false);
   });
 
   const invoiced = (values: Record<string, any> = {}, overrides: Record<string, any> = {}) =>

@@ -292,13 +292,26 @@ function poNumber(order: any): string {
   return typeof po === 'string' || typeof po === 'number' ? String(po).trim().slice(0, 60) : '';
 }
 
+// Wholesale Desk's due date (date and time); undefined without a valid one
+function dueDateOf(order: any): string | undefined {
+  const due = termsOf(order).date_due;
+  return due && Number.isFinite(new Date(due).getTime()) ? due : undefined;
+}
+
 // Wholesale Desk's due date as a day like the invoice date (UTC), never before the invoice date; undefined without one
 export function dueDay(order: any, invoiceDate: string): string | undefined {
-  const due = termsOf(order).date_due;
-  if (!due || !Number.isFinite(new Date(due).getTime())) return undefined;
+  const due = dueDateOf(order);
+  if (!due) return undefined;
   const dueOn = day(due);
   return dueOn < invoiceDate ? invoiceDate : dueOn;
 }
+
+// The order's net days count from its first shipment: it's placed without a due date, and Wholesale Desk sets
+// date_due when the order ships
+export const dueFromShipment = (order: any): boolean => termsOf(order).due_from === 'shipment';
+
+// terms counted from the first shipment, and the order hasn't shipped yet: it's sent when it ships, with its due date
+export const awaitsShipment = (order: any): boolean => dueFromShipment(order) && !dueDateOf(order);
 
 export function refundReference(type: string, order: any, refund: { id: string; number?: string }, env?: 'test' | null) {
   const test = env === 'test';

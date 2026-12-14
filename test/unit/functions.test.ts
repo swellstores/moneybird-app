@@ -24,6 +24,7 @@ import {
 import orderEvents, { config as orderConfig } from "../../functions/order-events";
 import refundEvents, { config as refundConfig } from "../../functions/refund-events";
 import paymentEvents, { config as paymentConfig } from "../../functions/payment-events";
+import shipmentEvents, { config as shipmentConfig } from "../../functions/shipment-events";
 import accountEvents, { config as accountConfig, isContactChange } from "../../functions/account-events";
 import testConnection, { config as testConfig } from "../../functions/test-connection";
 import sendToMoneybird, { MAX_SELECTION, config as sendConfig } from "../../functions/send-to-moneybird";
@@ -159,6 +160,133 @@ describe("orders paid with a method invoiced unpaid", () => {
   it("throws temporary failures so Swell runs the payment event again", async () => {
     mockMoneybird({ [`POST /sales_invoices/${INVOICE_ID}/payments`]: fail(503, "down") });
     await expect(paymentEvents(request(payment, { order: sent() }, terms).req)).rejects.toMatchObject({ status: 503 });
+  });
+
+  describe("terms counted from the first shipment", () => {
+    const wholesale = { terms: true, net_days: 30, due_from: "shipment", po_number: "4500012345" };
+    // placed without a due date; Wholesale Desk sets it when the order ships
+    const awaiting = (overrides: Record<string, any> = {}) => termsOrder({ $app: { wholesale_desk: wholesale }, ...overrides });
+    // Wholesale Desk set the due date when the first shipment was made
+    const due = { ...wholesale, date_due: "2026-11-14T14:03:11.000Z" };
+    const shipped = (overrides: Record<string, any> = {}) => termsOrder({ $app: { wholesale_desk: due }, ...overrides });
+    const shipment = { id: "ship_1", order_id: ORDER_ID, $event: { type: "shipment.created" } };
+    const poLookup = "GET /sales_invoices/find_by_reference/Order%20100546%20%2F%20PO%204500012345";
+
+    it("leaves the order alone when placed, invoices it with its due date when it ships, and a later shipment changes nothing", async () => {
+      expect(shipmentConfig.model).toEqual({
+        events: ["shipment.created", "shipment.updated"],
+        conditions: { draft: { $ne: true }, canceled: { $ne: true } },
+      });
+      const fetchMock = mockMoneybird({ [poLookup]: fail(404, "record not found") });
+      const atPlacing = request(placed, { order: awaiting() }, terms);
+      await orderEvents(atPlacing.req);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(atPlacing.swell.put).not.toHaveBeenCalled();
+
+      const { req, swell } = request(shipment, { order: shipped() }, terms);
+      await shipmentEvents(req);
+      expect(swell.get).toHaveBeenCalledWith(orderPath, { expand: ["account", "items.product", "items.variant"] });
+      expect(bodyOf(fetchMock, "POST /sales_invoices").sales_invoice).toMatchObject({
+        reference: "Order 100546 / PO 4500012345",
+        invoice_date: "2026-10-15",
+        first_due_interval: 30,
+      });
+      expect(callKeys(fetchMock)).toContain(`PATCH /sales_invoices/${INVOICE_ID}/send_invoice`);
+      expect(callKeys(fetchMock)).not.toContain(`POST /sales_invoices/${INVOICE_ID}/payments`);
+      expect(savedOn(swell, orderPath)).toMatchObject({ moneybird_invoice_id: INVOICE_ID, moneybird_state: "open" });
+
+      // a second shipment, or an update with a tracking number, finds the order sent and changes nothing; so does an
+      // order sent before it shipped, without a due date
+      fetchMock.mockClear();
+      const inMoneybird = { moneybird_invoice_id: INVOICE_ID, moneybird_invoice_type: "sales_invoice", moneybird_state: "open" };
+      for (const order of [shipped({ $app: { wholesale_desk: due, moneybird: inMoneybird } }), awaiting({ $app: { wholesale_desk: wholesale, moneybird: inMoneybird } })]) {
+        for (const type of ["shipment.created", "shipment.updated"]) {
+          const later = request({ ...shipment, id: "ship_2", $event: { type } }, { order }, terms);
+          await expect(shipmentEvents(later.req)).resolves.toBeUndefined();
+          expect(later.swell.put).not.toHaveBeenCalled();
+        }
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("finishes a first try that failed temporarily when Swell runs the event again, without a second invoice", async () => {
+      const fetchMock = mockMoneybird({
+        [poLookup]: fail(404, "record not found"),
+        [`PATCH /sales_invoices/${INVOICE_ID}/send_invoice`]: [fail(503, "down"), ok(makeInvoice({ state: "open", invoice_id: "2026-0042" }))],
+      });
+      const first = request(shipment, { order: shipped() }, terms);
+      await expect(shipmentEvents(first.req)).rejects.toMatchObject({ status: 503 });
+      const saved = savedOn(first.swell, orderPath);
+      expect(saved).toMatchObject({ moneybird_invoice_id: INVOICE_ID, moneybird_state: "draft" });
+
+      fetchMock.mockClear();
+      const inMoneybird = shipped({ $app: { wholesale_desk: due, moneybird: saved } });
+      // a new shipment event (a tracking number) leaves it alone: it may have been sent in Moneybird meanwhile
+      await shipmentEvents(request({ ...shipment, tracking_code: "1Z999" }, { order: inMoneybird }, terms).req);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      // Swell's redelivery of the failed event carries when it first failed
+      const failed = { ...shipment, $event: { ...shipment.$event, delivery: { attempts: 1, date_first_failed: new Date().toISOString() } } };
+      const redelivery = request(failed, { order: inMoneybird }, terms);
+      await shipmentEvents(redelivery.req);
+      expect(callKeys(fetchMock)).toEqual([`PATCH /sales_invoices/${INVOICE_ID}/send_invoice`]);
+      expect(savedOn(redelivery.swell, orderPath)).toMatchObject({ moneybird_state: "open", moneybird_invoice_number: "2026-0042", moneybird_error: null });
+    });
+
+    it("has Swell run the event again while Wholesale Desk hasn't set the due date", async () => {
+      const fetchMock = mockMoneybird();
+      const { req, swell } = request(shipment, { order: awaiting() }, terms);
+      await expect(shipmentEvents(req)).rejects.toThrow("Moneybird: order 100546 has no due date from its shipment yet");
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(swell.put).not.toHaveBeenCalled();
+
+      // and on temporary Moneybird failures, like the other events
+      vi.restoreAllMocks();
+      mockMoneybird({ [poLookup]: fail(503, "down") });
+      await expect(shipmentEvents(request(shipment, { order: shipped() }, terms).req)).rejects.toMatchObject({ status: 503 });
+    });
+
+    it("waits up to an hour for the due date, then sends the order with Moneybird's default terms", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const fetchMock = mockMoneybird({ [poLookup]: fail(404, "record not found") });
+      const failedAgo = (minutes: number) => ({
+        ...shipment,
+        $event: { type: "shipment.created", delivery: { date_first_failed: new Date(Date.now() - minutes * 60_000).toISOString() } },
+      });
+
+      await expect(shipmentEvents(request(failedAgo(59), { order: awaiting() }, terms).req)).rejects.toThrow(/no due date/);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+
+      const { req, swell } = request(failedAgo(61), { order: awaiting() }, terms);
+      await shipmentEvents(req);
+      const body = bodyOf(fetchMock, "POST /sales_invoices").sales_invoice;
+      expect(body.reference).toBe("Order 100546 / PO 4500012345");
+      expect(body).not.toHaveProperty("first_due_interval");
+      expect(savedOn(swell, orderPath).moneybird_invoice_id).toBe(INVOICE_ID);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        "Moneybird: order 100546 has no due date from its shipment after an hour; sending it with Moneybird's default terms",
+      );
+    });
+
+    it("sends nothing for other orders, paid ones, other methods, draft or canceled shipments, or when the app is off", async () => {
+      const fetchMock = mockMoneybird();
+      for (const order of [termsOrder(), termsOrder({ $app: { wholesale_desk: { terms: true, net_days: 30, date_due: "2026-11-14T14:03:11.000Z" } } }), shipped({ paid: true }), shipped({ billing: { method: "card" } })]) {
+        await expect(shipmentEvents(request(shipment, { order }, terms).req)).resolves.toBeUndefined();
+      }
+      for (const data of [{ ...shipment, draft: true }, { ...shipment, canceled: true }, { ...shipment, order_id: undefined }]) {
+        const { req, swell } = request(data, { order: shipped() }, terms);
+        await shipmentEvents(req);
+        expect(swell.get).not.toHaveBeenCalled();
+      }
+      for (const settings of [rawSettings, { ...off, unpaid_methods: ["net_terms"] }, { api_token: "t", unpaid_methods: ["net_terms"] }]) {
+        const { req, swell } = request(shipment, { order: shipped() }, settings);
+        await shipmentEvents(req);
+        expect(swell.get).not.toHaveBeenCalled();
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });
 

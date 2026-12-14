@@ -15,6 +15,7 @@ kept as strings.
 | `order.paid`               | Contact found or created, invoice created, numbered and paid  | `functions/order-events.ts`  |
 | `order.submitted`          | Same, unpaid, for orders paid with a method you list ([payment terms](#payment-terms)) | `functions/order-events.ts` |
 | `payment.succeeded`        | A later payment of such an order registered on its invoice   | `functions/payment-events.ts`|
+| `shipment.created`, `shipment.updated` | Same as `order.submitted`, when such an order on [terms from its first shipment](#payment-terms) ships | `functions/shipment-events.ts` |
 | `payment.refund.succeeded` | Credit invoice (or negative external invoice) for the refund  | `functions/refund-events.ts` |
 | `account.updated`          | The customer's existing contact is updated                    | `functions/account-events.ts`|
 
@@ -86,6 +87,17 @@ orders** sends only paid ones.
   - `date_due` (date and time) – its day (UTC, like the invoice date), never before the invoice date, becomes the
     due date: `first_due_interval` (days after the invoice date) on sales invoices, `due_date` on external sales
     invoices. Without it, sales invoices use the workflow's payment terms and external invoices get no due date.
+  - `due_from: "shipment"` – the order's terms count from its first shipment, so it's placed without `date_due`, which
+    Wholesale Desk sets when the first shipment is made (not a draft or canceled one). Such an order isn't sent when
+    it's placed: it's sent when it ships (`shipment.created` or `shipment.updated`), with that due date. Wholesale Desk
+    sets it on the same shipment event, so while the order has no `date_due` yet the function fails and Swell runs
+    the event again. It sets it within seconds: when the event has been failing for an hour
+    (`$event.delivery.date_first_failed`), the order is sent anyway with the default terms, as without `date_due`, and
+    a warning naming the order is logged, so a missing Wholesale Desk doesn't keep the function failing. Each step is
+    saved on the order as above, so Swell's redelivery finishes a run that failed halfway, while a new shipment event
+    (a later shipment, a tracking number) leaves an order already in Moneybird alone, so an invoice sent in
+    Moneybird meanwhile isn't sent again. Paid before it ships, the
+    order is sent by `order.paid` as usual.
   - `po_number` – added to the reference after the order number: `Order <number> / PO <po>` on sales invoices,
     `<number> / PO <po>` on external sales invoices (at most 60 characters of the PO).
 
