@@ -47,7 +47,7 @@ When an order is paid (`order.paid`), and it isn't a draft and its total is abov
    amount in the administration's currency (`price_base`, from `total_unpaid_base`; Moneybird requires it for
    invoices in another currency), dated on the order's last successful Swell payment (the order date when it has
    none), so a retry keeps the same date, with `transaction_identifier: Swell order <number>`, the
-   optional **Financial account ID**, and `manual_payment_action: payment_without_proof` when **Payments without proof**
+   optional **Financial account ID**, and `manual_payment_action: payment_without_proof` when **Register as payments without proof**
    is on.
 
 Each step is saved on the order (`moneybird_invoice_id`, `moneybird_state`, `moneybird_paid_at`), so a retry or a

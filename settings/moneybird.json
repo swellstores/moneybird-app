@@ -1,24 +1,22 @@
 {
   "$schema": "https://json.swell.store/setting.json",
   "label": "Moneybird",
-  "description": "Send paid Swell orders to Moneybird as invoices, register their payments, and book refunds as credit invoices. In Moneybird open Settings → Integrations → External applications → New API token, and give it access to sales invoices and settings.",
   "actions": [
     {
       "id": "test_connection",
       "label": "Test connection",
       "function": "test-connection",
       "loading_label": "Testing…",
-      "hint": "Checks the API token and administration, and lists the tax rates and financial accounts with their IDs"
+      "hint": "Lists the tax rates and financial accounts with their IDs"
     },
     {
       "id": "import_orders",
       "label": "Send existing orders",
       "function": "import-orders",
       "loading_label": "Starting…",
-      "hint": "Sends paid orders that aren't in Moneybird yet",
       "modal": {
         "title": "Send existing orders",
-        "description": "Creates a Moneybird invoice for each paid order that the app hasn't sent yet, using the current settings, and registers its payment. Refunds made before aren't sent. Runs in the background; Moneybird allows about 30 orders every 5 minutes.",
+        "description": "Creates an invoice for each paid order the app hasn't sent yet. Earlier refunds aren't sent. Runs in the background; Moneybird allows about 30 orders every 5 minutes.",
         "submit_label": "Send orders",
         "fields": [
           {
@@ -66,8 +64,7 @@
       "label": "Enabled",
       "type": "boolean",
       "ui": "toggle",
-      "default": true,
-      "description": "Turns off everything the app sends to Moneybird, without uninstalling it"
+      "default": true
     },
     {
       "type": "field_group",
@@ -125,7 +122,7 @@
               "$ne": "external_sales_invoice"
             }
           },
-          "description": "Optional. Moneybird → Settings → Workflows; empty uses your default invoice workflow."
+          "description": "Moneybird → Settings → Workflows. Leave empty for your default workflow."
         },
         {
           "id": "document_style_id",
@@ -136,26 +133,26 @@
               "$ne": "external_sales_invoice"
             }
           },
-          "description": "Optional. Moneybird → Settings → Document styles; empty uses your default style."
+          "description": "Moneybird → Settings → Document styles. Leave empty for your default style."
         },
         {
           "id": "default_tax_rate_id",
           "label": "Default tax rate ID",
           "type": "short_text",
-          "description": "Optional. Each line gets the Moneybird sales tax rate with the percentage Swell charged; this rate is used when none matches. Test connection lists the IDs."
+          "description": "Used when no Moneybird tax rate matches the percentage Swell charged. Test connection lists the IDs."
         },
         {
           "id": "ledger_account_id",
           "label": "Revenue ledger account ID",
           "type": "short_text",
-          "description": "Optional. Books all lines to this revenue account; empty uses Moneybird's default."
+          "description": "Leave empty for Moneybird's default"
         },
         {
           "id": "unpaid_methods",
           "label": "Also invoice unpaid orders paid with these payment methods",
           "type": "tags",
           "placeholder": "net_terms",
-          "description": "Optional. IDs of manual payment methods (Settings → Payments), e.g. a net-terms method. A matching order is invoiced when it's placed rather than when it's paid, and each payment is registered on the invoice as it's made. Empty sends only paid orders."
+          "description": "IDs of manual payment methods from Settings → Payments, like net terms. These orders are invoiced when placed, and each payment is registered as it's made."
         }
       ]
     },
@@ -168,8 +165,7 @@
           "label": "Register payments",
           "type": "boolean",
           "ui": "toggle",
-          "default": true,
-          "description": "Registers the Swell payment on the invoice, so it shows as paid"
+          "default": true
         },
         {
           "id": "financial_account_id",
@@ -180,15 +176,15 @@
               "$ne": false
             }
           },
-          "description": "Optional. The Moneybird account the payments arrive in, e.g. your payment provider's. Test connection lists the IDs."
+          "description": "The account payments arrive in, like your payment provider's. Test connection lists the IDs."
         },
         {
           "id": "payment_without_proof",
-          "label": "Payments without proof",
+          "label": "Register as payments without proof",
           "type": "boolean",
           "ui": "toggle",
           "default": false,
-          "description": "Registers payments as 'payment without proof'. Turn on 'Payments without proof' in Moneybird first.",
+          "description": "Turn on 'Payments without proof' in Moneybird first",
           "conditions": {
             "register_payments": {
               "$ne": false
@@ -201,7 +197,7 @@
           "type": "boolean",
           "ui": "toggle",
           "default": true,
-          "description": "Books each Swell refund as a credit invoice (or a negative external invoice) for the refunded amount"
+          "description": "As credit invoices, or negative external invoices"
         }
       ]
     },
@@ -215,7 +211,7 @@
           "type": "boolean",
           "ui": "toggle",
           "default": true,
-          "description": "Each customer becomes a Moneybird contact with their first order. With this on, changes to the customer's name, email, phone, address or VAT number are sent to the contact."
+          "description": "Customers become Moneybird contacts with their first order either way. This sends later changes to their name, email, phone, address or VAT number."
         }
       ]
     }

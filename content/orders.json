@@ -14,7 +14,7 @@
       "label": "Status in Moneybird",
       "type": "short_text",
       "readonly": true,
-      "description": "When the app last changed the invoice"
+      "description": "As of the app's last change to the invoice"
     },
     {
       "id": "moneybird_invoice_url",
