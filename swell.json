@@ -13,28 +13,28 @@
 	"repository_url": "https://github.com/swellstores/moneybird-app",
 	"images": [
 		{
-			"id": "settings",
-			"title": "Connected with an API token",
-			"description": "Paste your Moneybird API token, then test the connection to find your administration.",
-			"image_src": "assets/screenshots/1-settings.png"
+			"id": "cover",
+			"title": "Moneybird for Swell",
+			"description": "Paid orders become Moneybird invoices with their payment registered. Refunds become credit invoices.",
+			"image_src": "assets/screenshots/1-cover.png"
 		},
 		{
-			"id": "invoices",
-			"title": "Invoices your way",
-			"description": "Numbered sales invoices, marked as sent or emailed, or external invoices with the Swell order number.",
-			"image_src": "assets/screenshots/2-invoices.png"
+			"id": "how-it-works",
+			"title": "Your orders, booked in Moneybird",
+			"description": "New invoices are marked as sent or emailed by Moneybird, with the payment registered on your account. Or leave them as drafts.",
+			"image_src": "assets/screenshots/2-how-it-works.png"
 		},
 		{
-			"id": "payments",
-			"title": "Paid and refunded, booked for you",
-			"description": "Payments are registered on the invoice, and refunds become credit invoices.",
-			"image_src": "assets/screenshots/3-payments.png"
+			"id": "invoice-numbers",
+			"title": "Every paid order with its invoice",
+			"description": "The order list shows each paid order's Moneybird invoice number, next to its payment and total.",
+			"image_src": "assets/screenshots/3-invoice-numbers.png"
 		},
 		{
-			"id": "order",
-			"title": "The invoice on the order",
-			"description": "Invoice number, status, payment and credit invoices on the order's Moneybird tab.",
-			"image_src": "assets/screenshots/4-order.png"
+			"id": "on-the-order",
+			"title": "Invoice, payment and refund on the order",
+			"description": "Each order shows its invoice number, its status in Moneybird, when the payment was registered, and a credit invoice for each refund.",
+			"image_src": "assets/screenshots/4-on-the-order.png"
 		}
 	]
 }
